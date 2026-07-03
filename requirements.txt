@@ -1,0 +1,16 @@
+pandas
+openpyxl
+pdfplumber
+PyPDF2
+opencv-python
+numpy
+pydantic
+fastapi
+uvicorn
+langchain
+anthropic
+python-dotenv
+pymupdf
+unstructured
+tabulate
+reportlab
