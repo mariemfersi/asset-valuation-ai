@@ -41,9 +41,7 @@ class DVFLoader:
 
         df.rename(columns={k: v for k, v in rename_map.items() if k in df.columns}, inplace=True)
 
-        # -------------------------
-        # PRICE CLEANING
-        # -------------------------
+        # PRICE
         if "price" in df.columns:
             df["price"] = (
                 df["price"]
@@ -52,21 +50,15 @@ class DVFLoader:
             )
             df["price"] = pd.to_numeric(df["price"], errors="coerce")
 
-        # -------------------------
-        # SURFACE CLEANING
-        # -------------------------
+        # SURFACE
         if "surface" in df.columns:
             df["surface"] = pd.to_numeric(df["surface"], errors="coerce")
 
-        # -------------------------
-        # DATE CLEANING
-        # -------------------------
+        # DATE
         if "date" in df.columns:
             df["date"] = pd.to_datetime(df["date"], dayfirst=True, errors="coerce")
 
-        # -------------------------
         # FILTER BASIC ERRORS
-        # -------------------------
         df = df[
             df["price"].notna() &
             df["surface"].notna() &
@@ -74,7 +66,7 @@ class DVFLoader:
             (df["surface"] < 10000)
         ]
 
-        # only residential assets
+        # residential only
         if "type_local" in df.columns:
             df = df[df["type_local"].isin(["Maison", "Appartement"])]
 
@@ -87,7 +79,6 @@ class DVFLoader:
     def build_transactions(self):
         df = self.df.copy()
 
-        # unique transaction key
         df["transaction_uid"] = (
             df["date"].astype(str)
             + "_"
@@ -116,48 +107,56 @@ class DVFLoader:
         return grouped
 
     # -------------------------
-    # GET COMPARABLES (IMPROVED)
+    # SIMILARITY SCORE
     # -------------------------
-    def get_comparables(self, city: str, type_local: str = None, surface: float = None, limit: int = 10):
+    def compute_similarity_score(self, asset, row):
+        score = 0.0
 
+        # type match
+        if asset.get("type") and row.get("type_local"):
+            if asset["type"].lower() == str(row["type_local"]).lower():
+                score += 0.4
+
+        # city match
+        if asset.get("city") and row.get("city"):
+            if asset["city"].lower() in str(row["city"]).lower():
+                score += 0.3
+
+        # surface similarity
+        if asset.get("surface") and row.get("surface"):
+            try:
+                diff = abs(asset["surface"] - row["surface"]) / max(asset["surface"], 1)
+                score += max(0, 0.2 * (1 - diff))
+            except:
+                pass
+
+        # price sanity
+        if row.get("price_m2"):
+            if 500 < row["price_m2"] < 20000:
+                score += 0.1
+
+        return score
+
+    # -------------------------
+    # GET COMPARABLES (NEW VERSION)
+    # -------------------------
+    def get_comparables(self, asset, limit=10):
         df = self.df.copy()
 
-        # city filter
-        df = df[df["city"].str.contains(city.upper(), na=False)]
+        df["score"] = df.apply(lambda row: self.compute_similarity_score(asset, row), axis=1)
 
-        # type filter
-        if type_local:
-            df = df[df["type_local"] == type_local]
+        df = df[df["score"] > 0]
 
-        # surface filter (VERY IMPORTANT)
-        if surface:
-            df = df[
-                (df["surface"] >= surface * 0.8) &
-                (df["surface"] <= surface * 1.2)
-            ]
-
-        # remove NaN
-        df = df.dropna(subset=["price_m2"])
-
-        # remove outliers
-        df = df[
-            (df["price_m2"] > 300) &
-            (df["price_m2"] < 50000)
-        ]
-
-        # sort by proximity (surface similarity)
-        if surface:
-            df["distance"] = abs(df["surface"] - surface)
-            df = df.sort_values("distance")
+        df = df.sort_values("score", ascending=False)
 
         return df.head(limit)
 
     # -------------------------
     # ESTIMATION ENGINE
     # -------------------------
-    def estimate_value(self, surface: float, city: str, type_local: str = None):
+    def estimate_value(self, asset):
 
-        comps = self.get_comparables(city, type_local, surface)
+        comps = self.get_comparables(asset)
 
         if comps.empty:
             return {
@@ -165,8 +164,10 @@ class DVFLoader:
                 "error": "No comparables found"
             }
 
-        # use MEDIAN (more robust than mean)
-        price_m2 = comps["price_m2"].median()
+        # weighted median (robust)
+        price_m2 = np.average(comps["price_m2"], weights=comps["score"])
+
+        surface = asset.get("surface", 100)
 
         return {
             "estimated_value": float(round(price_m2 * surface, 2)),

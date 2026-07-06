@@ -1,64 +1,36 @@
-import os
 import sys
-
+import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app.ingestion.excel_reader import read_excel
-from app.ingestion.pdf_reader import read_pdf
-
-from app.ai.Ollama_extractor import extract_assets_with_ollama
 from app.ai.merger import merge_assets
-
 from app.valuation.calculator import value_assets
 
+print("🚀 TEST VALUATION V2\n")
 
-def test_valuation():
+excel = [
+    {
+        "asset_name": "Generator A",
+        "type": "machine",
+        "age_years": 10,
+        "replacement_cost": 500000,
+        "location": "Building A"
+    }
+]
 
-    print("\n🚀 START VALUATION TEST")
+pdf = [
+    {
+        "name": "Generator A",
+        "age_years": 10,
+        "location": "Building A"
+    }
+]
 
-    # -------------------------
-    # Read Excel
-    # -------------------------
-    excel = read_excel("data/sample.xlsx")
+assets = merge_assets(excel, pdf)
 
-    # -------------------------
-    # Read PDF
-    # -------------------------
-    pdf = read_pdf("data/sample.pdf")
+result = value_assets(assets)
 
-    text = "\n".join(page["content"] for page in pdf["pages"])
+for a in result["assets"]:
+    print(a)
 
-    # -------------------------
-    # LLM Extraction
-    # -------------------------
-    llm = extract_assets_with_ollama(text)
-
-    # -------------------------
-    # Merge Excel + PDF
-    # -------------------------
-    merged_assets = merge_assets(
-        excel["records"],
-        llm["assets"]
-    )
-
-    print("\n📦 MERGED ASSETS\n")
-
-    for asset in merged_assets:
-        print(asset)
-
-    # -------------------------
-    # Valuation
-    # -------------------------
-    result = value_assets(merged_assets)
-
-    print("\n💰 VALUATION RESULT\n")
-
-    for asset in result["assets"]:
-        print(asset)
-
-    print("\n📊 SUMMARY")
-    print(result["summary"])
-
-
-if __name__ == "__main__":
-    test_valuation()
+print("\nSUMMARY:")
+print(result["summary"])

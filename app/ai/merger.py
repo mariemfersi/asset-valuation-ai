@@ -1,5 +1,7 @@
 import re
 
+from app.models.asset import Asset
+
 
 def normalize_name(name: str) -> str:
     """
@@ -11,6 +13,9 @@ def normalize_name(name: str) -> str:
 def merge_assets(excel_assets, pdf_assets):
     """
     Merge structured Excel assets with LLM-extracted PDF assets.
+
+    Returns:
+        list[Asset]
     """
 
     merged = []
@@ -28,28 +33,27 @@ def merge_assets(excel_assets, pdf_assets):
 
         pdf = pdf_index.get(key)
 
-        merged_asset = {
-            "id": key,
-            "name": excel["asset_name"],
-            "type": excel["type"],
-            "age_years": excel["age_years"],
-            "replacement_cost": excel["replacement_cost"],
-            "location": excel["location"],
-            "sources": ["excel"]
-        }
+        asset = Asset(
+            name=excel["asset_name"],
+            asset_type=excel["type"],
+            location=excel["location"],
+            age_years=excel["age_years"],
+            replacement_cost=excel["replacement_cost"],
+            sources=["excel"]
+        )
 
         if pdf:
 
-            merged_asset["sources"].append("pdf")
+            asset.sources.append("pdf")
 
             # Prefer PDF location if available
             if pdf.get("location"):
-                merged_asset["location"] = pdf["location"]
+                asset.location = pdf["location"]
 
             # If Excel age is missing, use PDF age
-            if merged_asset["age_years"] is None:
-                merged_asset["age_years"] = pdf.get("age_years")
+            if asset.age_years is None:
+                asset.age_years = pdf.get("age_years")
 
-        merged.append(merged_asset)
+        merged.append(asset)
 
     return merged
